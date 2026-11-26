@@ -13,12 +13,18 @@ POINTS = {
 }
 FEATURES = tuple(POINTS)
 TARGET = "break_force_n"
-COLUMNS = ("id", "batch_id", "split", *FEATURES, TARGET)
+# 拉到试验机上限仍未断的试片：峰值读数只能当作真实破坏力的下限。
+CENSORED = "break_force_censored"
+LEGACY_COLUMNS = ("id", "batch_id", "split", *FEATURES, TARGET)
+COLUMNS = (*LEGACY_COLUMNS, CENSORED)
 FIELDS = {
     "id": "试片编号", "batch_id": "拉伸批次", "split": "记录用途",
     **{feature: point[0] for feature, point in POINTS.items()}, TARGET: "破坏峰值（N）",
+    CENSORED: "试验机上限截尾标记（1=未拉断取读数作下限，0=已拉断实测）",
 }
 RESAMPLE_SEED = 261125
+# 放行门槛：每个独立批「筛选测点比全测点多出的平均绝对误差」的最坏上界。
+RELEASE_MAX_MAE_DELTA_N = 0.5
 SETTINGS = [
     {"key": "alpha", "label": "Elastic Net 惩罚强度", "default": 2.2, "min": 0.1, "max": 100, "step": 0.1},
     {"key": "l1_ratio", "label": "L1 惩罚占比", "default": 0.65, "min": 0.05, "max": 0.95, "step": 0.05},
@@ -29,12 +35,14 @@ SETTINGS = [
 ]
 SPEC = {
     "columns": list(COLUMNS),
+    "legacy_columns": list(LEGACY_COLUMNS),
     "fields": FIELDS,
     "settings": SETTINGS,
     "modules": {
         "datasets": "拉伸批次台账", "runs": "测点预算与筛选", "results": "入选点位与批次验算", "reviews": "实验室复核",
     },
-    "limitation": "筛选与估计用于安排破坏试验复测。独立批误差反映当前批次，点位调整须由实验室复核。",
+    "limitation": "筛选与估计用于安排破坏试验复测。试验机上限未断的试片只知破坏力下限，"
+                  "放行按独立批平均误差增量的最坏上界判定。点位调整须由实验室复核。",
     "dataset_name": "20261125-旅行箱拉片拉伸台账.csv",
     "recommendation": "先查看独立批误差，再复核预算内点位与待检试片名单。",
 }

@@ -21,7 +21,7 @@ API 基址为 `http://127.0.0.1:19431/api`，OpenAPI JSON 位于 `/api/openapi.j
 
 ## CSV 与接口
 
-从项目根目录可直接生成完整的 UTF-8 可导入样例。包含 186 片试片，CSV 首行为固定列名。
+从项目根目录可直接生成完整的 UTF-8 可导入样例。包含 186 片试片，CSV 首行为固定列名；末列 `break_force_censored` 标出试验机上限未断试片（样例全为已拉断的 `0`）。
 
 ```sh
 PYTHONPATH=backend python3 -m src.domain.fixtures > /tmp/zipper-pull-test.csv
@@ -34,7 +34,8 @@ PYTHONPATH=backend python3 -m src.domain.fixtures > /tmp/zipper-pull-test.csv
 | 导入 | `POST /api/datasets` | JSON 对象含 `name`、`csv`，其中 `csv` 为整个 CSV 文件的文本 |
 | 运行 | `POST /api/runs` | `dataset_id`、`label` 和可选 `settings`，提交后返回运行 ID |
 | 结果 | `GET /api/runs/{id}` | 查询 `status`，完成后读取 `result`，失败时读取 `error` |
-| 复核 | `POST /api/runs/{id}/review` | `decision` 和 `note`，由管理员提交 |
+| 复核 | `POST /api/runs/{id}/review` | `decision` 和 `note`，由管理员提交。放行结论为 `blocked` 的运行禁止签核通过 |
+| 补报 | `POST /api/runs/{id}/supplements` | 未签核运行提交 `entries`（`id`、`break_force_n`），沿用原模型重算该独立批并更新放行结论 |
 | 导出 | `GET /api/runs/{id}/export/{key}` | 签核通过后按结果表键下载 UTF-8 CSV |
 | 审计 | `GET /api/audit` | 管理员查看导入、运行与复核事件 |
 
@@ -42,15 +43,15 @@ PYTHONPATH=backend python3 -m src.domain.fixtures > /tmp/zipper-pull-test.csv
 
 | 路径 | 工具与职责 |
 |---|---|
-| `backend/src/domain/` | Python 标准库实现输入校验、种子、Elastic Net、稳定点位和批次误差 |
-| `backend/src/routes/`、`services/`、`models/` | FastAPI、SQLAlchemy、JWT 权限、队列和结果持久化 |
+| `backend/src/domain/` | Python 标准库实现输入校验、种子、截尾感知 Elastic Net、稳定点位和批次误差与放行判定 |
+| `backend/src/routes/`、`services/`、`models/` | FastAPI、SQLAlchemy、JWT 权限、队列、结果持久化与补报重算 |
 | `backend/scripts/`、`migrations/` | 幂等演示数据、数据库引导和 worker 心跳 |
-| `../../test-artifacts/yangyang-zipper-select/tests/oracle.py` | 独立近端梯度求解、闭式样本、批次隔离及 CSV 断言 |
+| `backend/tests/test_domain.py` | 截尾拟合、增量最坏上界、放行门槛与补报重算的离线断言 |
 
 本地数值验证使用 Python，无需启动服务。
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend python3 ../../test-artifacts/yangyang-zipper-select/tests/oracle.py
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=backend python3 -I backend/tests/test_domain.py
 ```
 
 `backend/src/constants/workflow.py` 定义 `admin/analyst/viewer`、`queued/running/completed/failed` 及 `approved/rejected`，分别用于路由鉴权、worker 状态和签核下载。`backend/src/domain/records.py` 定义 `train/holdout/pending`，用于整批导入校验和计算分区。第三方依赖使用各自的许可证。

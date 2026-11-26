@@ -4,11 +4,12 @@ import math
 import re
 from collections import Counter
 
-from .settings import COLUMNS, FEATURES, FIELDS, TARGET
+from .settings import CENSORED, COLUMNS, FEATURES, FIELDS, LEGACY_COLUMNS, TARGET
 
 CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 SPLITS = {"train", "holdout", "pending"}
 LIMITS = dict(zip(FEATURES, (20, 20, 180, 20, 20, 20, 1000, 120, 500)))
+CENSORED_VALUES = {"": 0, "0": 0, "1": 1, 0: 0, 1: 1}
 
 
 def parse_code(value, field: str, line: int) -> str:
@@ -32,14 +33,26 @@ def parse_measurement(value, field: str, line: int) -> float:
     return 0.0 if result == 0 else result
 
 
+def parse_censored(value, line: int) -> int:
+    """把截尾标记规范为 0/1。旧版台账没有该列，原实测读数按 0 处理。"""
+    if value is None or value == "":
+        return 0
+    if isinstance(value, str):
+        value = value.strip()
+    if isinstance(value, bool) or value not in CENSORED_VALUES:
+        raise ValueError(f"第 {line} 条的{FIELDS[CENSORED]}须为 0 或 1。")
+    return CENSORED_VALUES[value]
+
+
 def normalize_rows(rows: list[dict]) -> list[dict]:
     ids = set()
     batch_splits = {}
     counts = Counter()
     normalized = []
-    expected_columns = set(COLUMNS)
+    full_columns = set(COLUMNS)
+    legacy_columns = set(LEGACY_COLUMNS)
     for line, raw in enumerate(rows, 1):
-        if not isinstance(raw, dict) or raw.keys() != expected_columns:
+        if not isinstance(raw, dict) or raw.keys() not in (full_columns, legacy_columns):
             raise ValueError(f"第 {line} 条的列须与模板一致。")
         row_id, batch = (parse_code(raw[key], key, line) for key in ("id", "batch_id"))
         if row_id in ids:
@@ -49,17 +62,21 @@ def normalize_rows(rows: list[dict]) -> list[dict]:
             raise ValueError(f"第 {line} 条的记录用途须为 train、holdout 或 pending。")
         if batch_splits.setdefault(batch, split) != split:
             raise ValueError(f"拉伸批次 {batch} 同时出现在不同记录用途，请整批划分。")
+        censored = parse_censored(raw.get(CENSORED), line)
         target = raw[TARGET]
         if split == "pending":
             if target is not None and not (isinstance(target, str) and not target.strip()):
                 raise ValueError(f"第 {line} 条待检试片的破坏峰值须留空。")
+            if censored:
+                raise ValueError(f"第 {line} 条待检试片不能标记为试验机上限截尾。")
             target = None
         else:
             target = parse_measurement(target, TARGET, line)
         ids.add(row_id)
         counts[split] += 1
         readings = {field: parse_measurement(raw[field], field, line) for field in FEATURES}
-        normalized.append({"id": row_id, "batch_id": batch, "split": split, **readings, TARGET: target})
+        normalized.append({"id": row_id, "batch_id": batch, "split": split, **readings,
+                           TARGET: target, CENSORED: censored})
     if counts["train"] < 9 or sum(split == "train" for split in batch_splits.values()) < 3:
         raise ValueError("训练至少需要 9 条实测拉伸记录，且覆盖 3 个独立批次。")
     if counts["holdout"] < 2:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from math import ceil, fsum
 from random import Random
 
-from .elastic import fit
+from .elastic import fit, is_censored
 from .settings import FEATURES, POINTS, RESAMPLE_SEED
 
 NONZERO_TOLERANCE = 1e-6
@@ -40,6 +40,7 @@ def point_plan(train: list[dict], options: dict) -> tuple[list[Candidate], list[
             if abs(weight) > NONZERO_TOLERANCE:
                 active.append(feature)
         trace.append({"iteration": iteration, "batch_ids": ";".join(members), "rows": len(sample),
+                      "censored_rows": sum(1 for row in sample if is_censored(row)),
                       "active_points": ";".join(active)})
 
     total = options["resamples"]

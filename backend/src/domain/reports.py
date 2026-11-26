@@ -2,13 +2,30 @@
 
 from .elastic import Fit
 from .selection import Candidate
-from .settings import FIELDS
+from .settings import FIELDS, RELEASE_MAX_MAE_DELTA_N
 
 BATCH_LABELS = {"scope": "汇总范围", "batch_id": "留出批次", "rows": "试片数",
+                "censored_rows": "截尾试片数",
                 "full_mae_n": "全测点 MAE（N）",
                 "selected_mae_n": "筛选测点 MAE（N）", "mae_delta_n": "MAE 增量（N）",
                 "full_rmse_n": "全测点 RMSE（N）", "selected_rmse_n": "筛选测点 RMSE（N）",
-                "rmse_delta_n": "RMSE 增量（N）"}
+                "rmse_delta_n": "RMSE 增量（N）",
+                "mae_delta_worst_n": "MAE 增量最坏上界（N）",
+                "passes_release": f"放行（≤{RELEASE_MAX_MAE_DELTA_N} N）"}
+
+PREDICTION_LABELS = {"id": FIELDS["id"], "batch_id": FIELDS["batch_id"],
+                     "actual_source": "共用真值来源", "censored": "截尾标记",
+                     "actual_n": "实测破坏力（N）", "lower_bound_n": "读数下限（N）",
+                     "truth_n": "共用可能真值（N）",
+                     "full_prediction_n": "全测点估计（N）", "selected_prediction_n": "筛选测点估计（N）",
+                     "full_abs_error_n": "全测点绝对误差（N）", "selected_abs_error_n": "筛选测点绝对误差（N）",
+                     "abs_error_delta_n": "绝对误差增量（N）", "worst_delta_n": "增量最坏上界（N）"}
+
+RELEASE_LABELS = {"state": "放行结论", "threshold_n": "每批增量上限（N）",
+                  "worst_batch_id": "最坏独立批", "worst_mae_delta_n": "最坏平均增量（N）",
+                  "censored_rows": "截尾试片总数", "pending_censored_rows": "仍仅知下限的试片数",
+                  "supplemented_rows": "本次补报实测片数", "has_selected_points": "存在入选测点",
+                  "eligible": "可签核", "note": "说明"}
 
 
 def table(key: str, title: str, labels: dict[str, str], rows: list[dict]) -> dict:
@@ -42,10 +59,17 @@ def point_table(plan: list[Candidate], full: Fit, trimmed: Fit, budget: int, res
 
 def validation_tables(summary: list[dict], observed: list[dict]) -> list[dict]:
     return [table("holdout_batches", "独立批次误差对照", BATCH_LABELS, summary),
-            table("holdout_predictions", "独立批试片预测核对", {
-                "id": FIELDS["id"], "batch_id": FIELDS["batch_id"], "actual_n": "实测破坏力（N）",
-                "full_prediction_n": "全测点估计（N）", "selected_prediction_n": "筛选测点估计（N）",
-            }, observed)]
+            table("holdout_predictions", "独立批次试片预测核对", PREDICTION_LABELS, observed)]
+
+
+def release_table(release: dict) -> dict:
+    rows = [{"state": release["state"], "threshold_n": release["threshold_n"],
+             "worst_batch_id": release["worst_batch_id"], "worst_mae_delta_n": release["worst_mae_delta_n"],
+             "censored_rows": release["censored_rows"], "pending_censored_rows": release["pending_censored_rows"],
+             "supplemented_rows": release["supplemented_rows"],
+             "has_selected_points": release["has_selected_points"], "eligible": release["eligible"],
+             "note": release["note"]}]
+    return table("release_gate", "独立批放行判定", RELEASE_LABELS, rows)
 
 
 def retest_table(rows: list[dict]) -> dict:
@@ -58,4 +82,5 @@ def retest_table(rows: list[dict]) -> dict:
 def resampling_table(rows: list[dict]) -> dict:
     return table("resample_trace", "整批重采样明细", {
         "iteration": "轮次", "batch_ids": "入样训练批次", "rows": "样本数", "active_points": "非零系数测点",
+        "censored_rows": "入样截尾试片数",
     }, rows)

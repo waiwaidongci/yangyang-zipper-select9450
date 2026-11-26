@@ -1,10 +1,14 @@
-"""Seed a repeatable destructive-test pilot with batch drift and redundant channels."""
+"""Seed a repeatable destructive-test pilot with batch drift and redundant channels.
+
+默认演示台账的试片均已拉断；``break_force_censored`` 全为 0，破坏峰值即原实测值。
+拉到试验机上限仍未断的试片可在实际台账中把该列置 1，读数按破坏力下限参与计算。
+"""
 
 import csv
 import sys
 from random import Random
 
-from .settings import COLUMNS, TARGET
+from .settings import CENSORED, COLUMNS, LEGACY_COLUMNS, TARGET
 
 DEMO_SEED = 20261125
 
@@ -33,8 +37,9 @@ def demo_rows() -> list[dict]:
                 )
                 force = 117 - 11 * gap + 9 * crimp + 6 * spring + 3 * drift + rng.uniform(-2.5, 2.5)
                 values = (f"{batch}-{index:02d}", batch, split, *(round(v, 4) for v in readings))
-                row = dict(zip(COLUMNS[:-1], values))
+                row = dict(zip(LEGACY_COLUMNS[:-1], values))
                 row[TARGET] = None if split == "pending" else round(force, 3)
+                row[CENSORED] = 0
                 rows.append(row)
     return rows
 

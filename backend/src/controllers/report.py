@@ -7,7 +7,9 @@ from src.utils.csv_files import write_rows
 
 def report_detail(session, run_id, actor):
     run, review = get_run(session, run_id, actor)
-    return {**run_info(run, review), 'result': run.result, 'error': run.error,
+    # evidence 是补报重算的内部证据，下载与详情只暴露面向业务的成果与放行结论。
+    visible = {key: value for key, value in (run.result or {}).items() if key != 'evidence'}
+    return {**run_info(run, review), 'result': visible, 'error': run.error,
             'review': review_info(review) if review else None}
 
 

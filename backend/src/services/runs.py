@@ -15,7 +15,9 @@ from src.utils.time import utc_stamp
 
 def run_info(run, review):
     fields = ('id', 'label', 'dataset_id', 'created_at', 'status', 'settings')
-    return {**{key: getattr(run, key) for key in fields}, 'decision': review.decision if review else None}
+    release = (run.result or {}).get('release') if isinstance(run.result, dict) else None
+    return {**{key: getattr(run, key) for key in fields}, 'decision': review.decision if review else None,
+            'release_state': release.get('state') if release else None}
 
 
 def list_runs(session, actor):

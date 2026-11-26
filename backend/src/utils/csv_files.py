@@ -3,10 +3,14 @@ import io
 import re
 
 
-def read_rows(text, columns):
-    source = csv.DictReader(io.StringIO(text.removeprefix('\ufeff'), newline=''), strict=True)
+def read_rows(text, columns, legacy_columns=()):
+    """读取台账 CSV。``columns`` 为当前表头，``legacy_columns`` 为可接受的旧表头（无截尾列）。"""
+    accepted = {tuple(columns)}
+    if legacy_columns:
+        accepted.add(tuple(legacy_columns))
+    source = csv.DictReader(io.StringIO(text.removeprefix('﻿'), newline=''), strict=True)
     try:
-        if source.fieldnames != columns:
+        if tuple(source.fieldnames or ()) not in accepted:
             raise ValueError('CSV 列名和顺序应为 ' + ', '.join(columns))
         rows = []
         for row in source:
@@ -34,4 +38,4 @@ def write_rows(columns, rows):
     writer.writeheader()
     for row in rows:
         writer.writerow({key: spreadsheet_cell(value) for key, value in row.items()})
-    return '\ufeff' + buffer.getvalue()
+    return '﻿' + buffer.getvalue()
